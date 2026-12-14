@@ -2,6 +2,28 @@
 
 Kept in the shape of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), dated rather than numbered, and with no `Unreleased` section — this repository is read at whatever revision you have checked out, so whatever is on the default branch is what every reader already has
 
+## 2026-12-14
+
+### Added
+
+- The review journal tracks duplicate decisions, selection counts and evidence. A separate tool checks notices and citation links. Design guides cover experiments, observational studies, qualitative research, systematic reviews and machine learning
+- The guide generator derives navigation tables from cards in topic directories. The installed critical-thinking skill still needs only Markdown
+- Zotero MCP searches library collections and reads attachments. Home Manager can enable it independently of public search. Set `programs.papers.zotero.toolsets` to select optional tool groups. The papers skill also accepts exports and links source records to review decisions
+- The papers skill adds a search protocol, a selection record and an evidence table. It checks publication status, citations, conflicts, study design and statistics
+- The critical-thinking skill includes guides to arguments, judgment, evidence and decisions. Each card pairs an example with a boundary case and a practical check. A separate block gives agents basic checks without the skill
+- Home Manager exposes selected skill directories through `programs.papers.enabledSkills`. Each skill has its own switch independent of the server
+
+### Changed
+
+- Scientific Agent Kit now keeps both skills under `skills/`. For a manual installation, link `skills/papers/` instead of the repository root
+- The papers skill uses `summarize` for summaries, comparisons and new notes without a fixed word limit. Use `ask` for questions about the original text
+- Move the vault profile to `.agents/papers/` and its style skill to `.agents/skills/`. The note task no longer reads client-specific paths
+
+### Removed
+
+- PaperQA2, the `corpus` mode, `programs.papers.corpus`, and the `uv2nix` inputs and lock. Zotero MCP searches library collections and reads attachments, and the skill selects reports from a collection before synthesis. No second index or local model remains
+- The Obsidian `note` mode, its vault profile and vault-local style skill. The public skill no longer reads `OBSIDIAN_VAULT_PATH` or private note layout; note style belongs to the vault owner's configuration
+
 ## 2026-10-26
 
 ### Fixed

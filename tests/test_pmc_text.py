@@ -1,4 +1,4 @@
-"""tools/pmc_text.py against canned answers: no request leaves the machine.
+"""Test the PMC reader with local responses only
 
 Run: python3 -m unittest discover -s tests -p 'test_*.py'
 """
@@ -11,7 +11,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location("pmc_text", HERE.parent / "tools" / "pmc_text.py")
+READER = HERE.parent / "skills" / "papers" / "tools" / "pmc_text.py"
+spec = importlib.util.spec_from_file_location("pmc_text", READER)
 assert spec is not None and spec.loader is not None
 pmc_text = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pmc_text)

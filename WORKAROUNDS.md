@@ -6,6 +6,32 @@ Rules for this file: one entry per workaround, and every entry carries a mechani
 
 ---
 
+## Zotero MCP taken from its upstream flake with its own nixpkgs
+
+**Where:** the `zotero-mcp-upstream` input and the `zotero-mcp` package in `flake.nix`, the `zotero-mcp` check, and `programs.papers.zotero` in `nix/home-module.nix`. The input has no `inputs.nixpkgs.follows`, so `flake.lock` carries a second nixpkgs entry, `nixpkgs_2`. This is the one exception to the shared nixpkgs pin, and it covers every system the flake declares
+
+**Symptom it prevents:** building Zotero MCP against this repository's nixpkgs fails with `Refusing to evaluate package 'python3.14-fastmcp-slim-3.4.7' ... broken: This package is broken.` That nixpkgs carries `mcp` 2.x, and `fastmcp-slim` marks itself broken when `mcp >= 2`. The upstream flake pins nixpkgs `02c087f` with `mcp` 1.x, so its package builds without a flag override
+
+**Why it happens:** FastMCP 3.x declares `mcp<2.0,>=1.24.0` in its `mcp` extra. The upstream package depends on nixpkgs' `fastmcp` and offers no overlay for the SDK version. Upgrading the whole nixpkgs input does not fix this: current `nixos-unstable` still has `fastmcp` 3.4.7 and `mcp` 2.x
+
+**Why this works:** `zotero-mcp-upstream.packages.<system>.zotero-mcp` is used as it is, with the Python environment that its own flake builds. The Home Manager module registers its binary as a stdio server and sets `ZOTERO_NO_CLAUDE=1`, so the server does not read another client's configuration. No `broken` or `insecure` flag is bypassed, because the native nixpkgs revision carries neither mark
+
+**What this does not fix:** [GHSA-7xgj-8392-5q4r](https://github.com/advisories/GHSA-7xgj-8392-5q4r) affects FastMCP 3.4.7, which the upstream nixpkgs still resolves. The advisory is fixed in FastMCP 3.4.10. The module starts the server over stdio, not HTTP. The transport does not restrict writes. The server can write if Zotero grants it write access
+
+**Rejected alternative:** pin FastMCP 3.4.10 as a separate flake input and override `fastmcp` and `fastmcp-slim` in the upstream package. It removes the advisory, but adds a second source tree that needs its own version bump on every FastMCP release
+
+**Removal check:**
+
+```sh
+nix eval --raw --impure --expr 'let f = builtins.getFlake ("git+file://" + toString ./.); p = f.inputs.zotero-mcp-upstream.inputs.nixpkgs.legacyPackages.x86_64-linux.python3Packages; in p.fastmcp.version'
+```
+
+Prints 3.4.10 or later -> the upstream flake has the patched FastMCP: bump `zotero-mcp-upstream` to that release and remove this entry. Prints 3.4.7 -> keep it
+
+**Upstream:** [GHSA-7xgj-8392-5q4r](https://github.com/advisories/GHSA-7xgj-8392-5q4r), fixed in FastMCP 3.4.10; not reported to [54yyyu/zotero-mcp](https://github.com/54yyyu/zotero-mcp) yet
+
+---
+
 ## Semantic Scholar failures patched into `paper-search-mcp`
 
 **Where:** `nix/package.nix`, `patches`: a `fetchpatch` of the commit behind [openags/paper-search-mcp#115](https://github.com/openags/paper-search-mcp/pull/115), limited to `paper_search_mcp/`, so the tests it also touches, which the PyPI release does not ship, stay out. The install without Nix in the README takes the PyPI release as it is, so it answers zero for a refusal until a release carries the fix
@@ -33,9 +59,9 @@ curl -s "https://pypi.org/pypi/paper-search-mcp/$v/json" \
 
 ---
 
-## PMC full text read by `tools/pmc_text.py`, not by the server
+## PMC full text read by `skills/papers/tools/pmc_text.py`, not by the server
 
-**Where:** `tools/pmc_text.py` and `tests/test_pmc_text.py`; the first rung of the ladder and the `PMC_ID` and `PMC_TEXT` placeholders in `references/reader.md`; the PMC paragraph of "Full text" in `references/sources.md`; the reading subagent's bullet in `SKILL.md`
+**Where:** `skills/papers/tools/pmc_text.py` and `tests/test_pmc_text.py`; the first rung of the ladder and the `PMC_ID` and `PMC_TEXT` placeholders in `skills/papers/references/reader.md`; the PMC paragraph of "Full text" in `skills/papers/references/sources.md`
 
 **Symptom it prevents:** a biomedical paper with an open-access copy in PMC is digested from its abstract, or not at all. `read_pubmed_paper` returns a fixed note that PubMed has no text. The server's `pmc` and `europepmc` downloads ask `https://www.ncbi.nlm.nih.gov/pmc/articles/<PMCID>/pdf/` and Europe PMC's `?pdf=render` link, and both answer with HTML: a bot check with status 200, and a 403
 
@@ -45,7 +71,7 @@ curl -s "https://pypi.org/pypi/paper-search-mcp/$v/json" \
 
 ```sh
 # prints a byte count far above the 207 of the note once the server reads PubMed through
-# PMC: then drop tools/pmc_text.py, its test and its gate step, the ladder's first rung
+# PMC: then drop skills/papers/tools/pmc_text.py, its test and its gate step, the ladder's first rung
 # and its placeholders, and this entry. PMID 32015507 is an open-access article in PMC
 nix develop -c paper-search read pubmed 32015507 -o "$(mktemp -d)" 2>/dev/null | wc -c
 ```

@@ -4,10 +4,8 @@
 # the server actually has. Each check is proven able to fail on a planted defect: a check
 # that has never been red is a decoration.
 #
-# What this gate cannot cover is the skill's behaviour in a conversation — which mode it
-# picks, what a reading subagent returns — because that is done by a model, and a test that
-# calls a model costs money and passes by chance. Those rules live in SKILL.md's "Before the
-# report" list and are held by reading the digests.
+# Check task selection and answer quality in a conversation. A model call costs
+# money and can pass by chance
 #
 # Nothing here touches the network: the server is started from the flake's package and asked
 # what it offers, which it answers without a request. Needs: actionlint, shellcheck, shfmt,
@@ -23,11 +21,10 @@ cd "$HERE"
 # One source of truth for what gets linted. A second copy of this list drifts, and a
 # drifted list lies about what was checked.
 scripts=(check.sh check-skill.sh check-pins.sh check-changelog.sh check-interface.sh check-prose.sh vendor-sync.sh)
-docs=(SKILL.md README.md references/*.md)
-# Every markdown this repository ships. Wider than the documents an agent loads, because
-# the house prose rules hold over the changelog and the workarounds as well
-prose=("${docs[@]}" CHANGELOG.md WORKAROUNDS.md)
-skill_name=papers
+papers=skills/papers
+critical=skills/critical-thinking
+entries=("$papers/SKILL.md" "$critical/SKILL.md")
+docs=(README.md "$papers/SKILL.md")
 
 fail() {
   echo "check: $1" >&2
@@ -36,6 +33,12 @@ fail() {
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+
+find "$papers/references" -type f -name '*.md' -print0 >"$work/papers"
+while IFS= read -r -d '' f; do docs+=("$f"); done <"$work/papers"
+prose=("${docs[@]}" AGENTS.md CHANGELOG.md WORKAROUNDS.md critical-thinking.md "$critical/SKILL.md")
+find "$critical/references" -type f -name '*.md' -print0 >"$work/critical"
+while IFS= read -r -d '' f; do prose+=("$f"); done <"$work/critical"
 
 missing=()
 for tool in actionlint shellcheck shfmt jq python3 paper-search paper-search-mcp; do
@@ -48,10 +51,12 @@ echo "== the scripts parse and lint"
 for s in "${scripts[@]}"; do bash -n "$s"; done
 shellcheck "${scripts[@]}"
 shfmt -d -i 2 -ci "${scripts[@]}"
-python3 -m py_compile tests/mcp-tools.py tools/*.py
+python3 -m py_compile tests/mcp-tools.py tools/card_index.py "$papers"/tools/*.py
 
-echo "== the PMC reader picks the text it should, and says so when there is none"
-# Against canned answers, so the gate never waits on Europe PMC or the bucket
+echo "== the guide tables match their cards"
+python3 tools/card_index.py --check
+
+echo "== the tools pass their offline tests"
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'
 
 echo "== the Nix this repository holds is formatted"
@@ -80,7 +85,10 @@ echo "== the vendored copies are still the blobs their lock lines record"
 echo "== SKILL.md loads, every reference is reachable, and every link and anchor resolves"
 # The one gate every skill repository shares, vendored from the ci skill. It plants a
 # defect per check on every run, so nothing here has to prove it separately
-./check-skill.sh -n "$skill_name" .
+for entry in "${entries[@]}"; do
+  dir=${entry%/*}
+  ./check-skill.sh -n "${dir##*/}" "$dir"
+done
 
 echo "== every document keeps the house rules a script can decide"
 # The prose rules, vendored from the create-readme skill: a paragraph on one line, no full
@@ -100,9 +108,11 @@ max_words=2500
 too_long() { # too_long FILE -> 0 when FILE is over the budget
   (($(wc -w <"$1") > max_words))
 }
-if too_long SKILL.md; then
-  fail "SKILL.md is $(wc -w <SKILL.md | tr -d ' ') words — over $max_words, move the detail into references/"
-fi
+for entry in "${entries[@]}"; do
+  if too_long "$entry"; then
+    fail "$entry is $(wc -w <"$entry" | tr -d ' ') words — over $max_words, move the detail into references/"
+  fi
+done
 # And the budget is awake: one word over it is caught
 awk -v n="$max_words" 'BEGIN { for (i = 0; i <= n; i++) printf "word "; print "" }' >"$work/long.md"
 too_long "$work/long.md" ||
@@ -133,7 +143,7 @@ echo "== every source the documents route to is one the CLI lists, and has a rea
 paper-search sources 2>/dev/null | jq -r '.sources[]' | sort -u >"$work/sources.txt"
 [[ -s "$work/sources.txt" ]] || fail "the CLI listed no sources"
 sort -u "$work/sources.txt" "$work/tools.txt" >"$work/known.txt"
-# The routing columns of references/sources.md — Primary and Secondary of the area table,
+# The routing columns of skills/papers/references/sources.md — Primary and Secondary of the area table,
 # Source of the identifier table — hold sources in backticks, and here and there a tool,
 # such as search_papers for a bare title. Every word there must be one or the other: the
 # words are taken from the columns rather than filtered by the CLI's list, which is what let
@@ -144,10 +154,10 @@ routed() { # routed FILE -> the backticked words in its routing columns
     !/^\|/ { t = 0 } /^\|---/ { next } t == 1 { print $3, $4 } t == 2 { print $3 }' "$1" |
     grep -oE '`[a-z_]+`' | tr -d '`' | sort -u
 }
-routed references/sources.md >"$work/routed.txt"
-[[ -s "$work/routed.txt" ]] || fail "no routing column was read from references/sources.md — its tables moved"
+routed "$papers/references/sources.md" >"$work/routed.txt"
+[[ -s "$work/routed.txt" ]] || fail "no routing column was read from $papers/references/sources.md — its tables moved"
 unknown=$(comm -23 "$work/routed.txt" "$work/known.txt")
-[[ -z "$unknown" ]] || fail "references/sources.md routes to what the CLI and the server do not have: $(tr '\n' ' ' <<<"$unknown")"
+[[ -z "$unknown" ]] || fail "$papers/references/sources.md routes to what the CLI and the server do not have: $(tr '\n' ' ' <<<"$unknown")"
 # And the check is awake: a routing table naming a made-up source beside a real one is caught
 printf "| Area | Primary | Secondary | Notes |\n|---|---|---|---|\n| x | \`nowhere\`, \`arxiv\` | \`openalex\` | n |\n" >"$work/bad-source.md"
 [[ "$(routed "$work/bad-source.md" | comm -23 - "$work/known.txt")" == nowhere ]] ||
@@ -159,11 +169,11 @@ read_sources() { # read_sources FILE -> the lowercase values its SOURCE row offe
   # shellcheck disable=SC2016 # the backticks are the documents' own markdown, not a subshell
   grep -E '^\| `SOURCE` \|' "$1" | grep -oE '`[a-z]+`' | tr -d '`' | sort -u
 }
-read_sources references/reader.md >"$work/read-sources.txt"
-[[ -s "$work/read-sources.txt" ]] || fail "references/reader.md offers no SOURCE value — its table moved"
+read_sources "$papers/references/reader.md" >"$work/read-sources.txt"
+[[ -s "$work/read-sources.txt" ]] || fail "$papers/references/reader.md offers no SOURCE value — its table moved"
 while read -r source; do
   grep -qx "read_${source}_paper" "$work/tools.txt" ||
-    fail "references/reader.md offers SOURCE $source, but the server has no read_${source}_paper"
+    fail "$papers/references/reader.md offers SOURCE $source, but the server has no read_${source}_paper"
 done <"$work/read-sources.txt"
 # And that check is awake: a SOURCE row offering a source with no read tool is caught
 printf "| \`SOURCE\` | one of \`arxiv\`, \`nowhere\` |\n" >"$work/bad-read.md"
