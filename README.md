@@ -127,6 +127,13 @@ The MCP client chooses the tool namespace. Without the server, the reader can us
 
 Use [Zotero MCP](https://github.com/54yyyu/zotero-mcp) to search your library and read attachments. With the module, set `programs.papers.zotero.enable = true`. This installs the server and registers `zotero` in the shared MCP list. It does not enable public paper search or install Zotero itself
 
+Enabling the server does not choose a connection mode. For the local library, also set `ZOTERO_LOCAL=true` in the server environment. Without it, the server uses the Web API and needs an API key and library ID. In Home Manager, add this beside the enable option:
+
+```nix
+programs.papers.zotero.enable = true;
+programs.mcp.servers.zotero.env.ZOTERO_LOCAL = "true";
+```
+
 To install only the server, use `nix profile install github:rokokol/scientific-agent-kit#zotero-mcp`. Register the command `zotero-mcp` with arguments `serve --transport stdio` and set `ZOTERO_NO_CLAUDE=1` in its environment. This tells the server not to read another client's configuration
 
 Follow the [server configuration guide](https://github.com/54yyyu/zotero-mcp/blob/main/docs/configuration.md) for local or web access. For local reads, do not authorize writes. For web reads, give the server a key with read access only. The package does not enforce read-only access if you grant write credentials. The Nix package does not include the optional semantic index
